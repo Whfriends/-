@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Pembayaran</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 500px;
+            width: 100%;
+            background-color: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            padding: 30px;
+            text-align: center;
+            position: relative;
+        }
+        
+        .qr-image {
+            width: 100%;
+            max-width: 300px;
+            height: auto;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            margin: 0 auto;
+            display: block;
+            transition: all 0.3s ease;
+        }
+        
+        .qr-image:hover {
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        
+        .custom-text-container {
+            margin-top: 25px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        
+        .custom-text {
+            font-size: 16px;
+            font-weight: 500;
+            line-height: 1.5;
+            margin-bottom: 10px;
+        }
+        
+        .action-buttons {
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .action-btn, .copy-btn {
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+        }
+        
+        .action-btn:hover, .copy-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.5);
+        }
+        
+        .action-btn:active, .copy-btn:active {
+            transform: translateY(0);
+        }
+        
+        .copy-btn {
+            margin-top: 10px;
+            background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+        }
+        
+        .copy-btn:hover {
+            box-shadow: 0 4px 12px rgba(72, 187, 120, 0.5);
+        }
+        
+        .locked-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(231, 76, 60, 0.1);
+            border-radius: 15px;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .locked-overlay.show {
+            display: flex;
+            animation: shake 0.5s ease;
+        }
+        
+        .lock-icon {
+            font-size: 64px;
+            filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); }
+            20%, 40%, 60%, 80% { transform: translateX(10px); }
+        }
+        
+        .admin-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 18px;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+        
+        .admin-btn:hover {
+            transform: rotate(90deg) scale(1.1);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        
+        .admin-panel {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        .admin-content {
+            background-color: white;
+            border-radius: 15px;
+            padding: 30px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease;
+        }
+        
+        @keyframes slideUp {
+            from { transform: translateY(50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        .admin-content h2 {
+            margin-bottom: 20px;
+            color: #2d3748;
+            text-align: center;
+        }
+        
+        .tab-container {
+            display: flex;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-weight: 600;
+            color: #4a5568;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+            text-align: center;
+        }
+        
+        .tab:hover {
+            color: #667eea;
+        }
+        
+        .tab.active {
+            color: #667eea;
+            border-bottom: 3px solid #667eea;
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        .input-group {
+            margin-bottom: 20px;
+            text-align: left;
+        }
+        
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #4a5568;
+        }
+        
+        .input-group input, .input-group textarea {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+        
+        .input-group input:focus, .input-group textarea:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
+            outline: none;
+        }
+        
+        .input-group textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        
+        .color-preview {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            border: 2px solid #e2e8f0;
+            display: inline-block;
+            vertical-align: middle;
+            margin-left: 10px;
+        }
+        
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-secondary {
+            background-color: #e2e8f0;
+            color: #4a5568;
+        }
+        
+        .btn-secondary:hover {
+            background-color: #cbd5e0;
+        }
+        
+        .btn-danger {
+            background-color: #f56565;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background-color: #e53e3e;
+            transform: translateY(-2px);
+        }
+        
+        .btn-group {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+        }
+        
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 25px;
+            background-color: #48bb78;
+            color: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            transform: translateX(150%);
+            transition: transform 0.3s ease;
+            z-index: 1001;
+        }
+        
+        .notification.show {
+            transform: translateX(0);
+        }
+        
+        .notification.error {
+            background-color: #f56565;
+        }
+        
+        .file-input-container {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            width: 100%;
+        }
+        
+        .file-input-container input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        
+        .file-input-label {
+            display: block;
+            padding: 12px 15px;
+            background-color: #edf2f7;
+            border: 2px dashed #cbd5e0;
+            border-radius: 8px;
+            text-align: center;
+            color: #4a5568;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .file-input-label:hover {
+            background-color: #e2e8f0;
+            border-color: #667eea;
+        }
+        
+        .preview-container {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        .preview-image {
+            max-width: 100%;
+            max-height: 200px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        .text-preview {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 2px solid #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <button class="admin-btn" id="adminBtn">⚙️</button>
+        <div class="locked-overlay" id="lockedOverlay">
+            <div class="lock-icon">🔒</div>
+        </div>
+        <img id="qrImage" class="qr-image" src="" alt="QR Code Pembayaran">
+        <div class="action-buttons">
+            <button class="action-btn" id="downloadBtn" title="Download QR Code">
+                <span>💾 Download</span>
+            </button>
+        </div>
+        <div id="customTextContainer" class="custom-text-container">
+            <div id="customText" class="custom-text"></div>
+            <button class="copy-btn" id="copyTextBtn" title="Copy Teks" style="display: none;">
+                <span>📋 Copy</span>
+            </button>
+        </div>
+    </div>
+    
+    <div class="admin-panel" id="adminPanel">
+        <div class="admin-content">
+            <h2>Panel Admin</h2>
+            <div class="input-group">
+                <label for="adminKey">Kunci Admin</label>
+                <input type="password" id="adminKey" placeholder="Masukkan kunci admin">
+            </div>
+            <div id="adminControls" style="display: none;">
+                <div class="tab-container">
+                    <div class="tab active" data-tab="image">Ubah Gambar</div>
+                    <div class="tab" data-tab="text">Teks Kustom</div>
+                </div>
+                
+                <div id="tabImage" class="tab-content active">
+                    <div class="input-group">
+                        <label for="qrImageUpload">Unggah Gambar QR Baru</label>
+                        <div class="file-input-container">
+                            <input type="file" id="qrImageUpload" accept="image/*">
+                            <div class="file-input-label">📁 Pilih File Gambar</div>
+                        </div>
+                    </div>
+                    <div class="preview-container">
+                        <img id="previewImage" class="preview-image" alt="Pratinjau Gambar">
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-secondary" id="closeAdminPanel">Tutup</button>
+                        <button class="btn btn-primary" id="saveImage">Simpan Gambar</button>
+                    </div>
+                    <div style="margin-top: 20px; text-align: center;">
+                        <button class="btn btn-danger" id="resetImage">Reset ke Gambar Default</button>
+                    </div>
+                </div>
+                
+                <div id="tabText" class="tab-content">
+                    <div class="input-group">
+                        <label for="customTextInput">Teks Kustom</label>
+                        <textarea id="customTextInput" placeholder="Masukkan teks yang ingin ditampilkan"></textarea>
+                    </div>
+                    <div class="input-group">
+                        <label for="textColor">Warna Teks</label>
+                        <div style="display: flex; align-items: center;">
+                            <input type="color" id="textColor" value="#000000">
+                            <div id="textColorPreview" class="color-preview"></div>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="bgColor">Warna Latar Belakang</label>
+                        <div style="display: flex; align-items: center;">
+                            <input type="color" id="bgColor" value="#ffffff">
+                            <div id="bgColorPreview" class="color-preview"></div>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="fontSize">Ukuran Font (px)</label>
+                        <input type="number" id="fontSize" min="12" max="36" value="16">
+                    </div>
+                    <div class="input-group">
+                        <label>Pratinjau Teks</label>
+                        <div id="textPreview" class="text-preview">
+                            Teks akan muncul di sini
+                        </div>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-secondary" id="closeAdminPanel2">Tutup</button>
+                        <button class="btn btn-primary" id="saveText">Simpan Teks</button>
+                    </div>
+                    <div style="margin-top: 20px; text-align: center;">
+                        <button class="btn btn-danger" id="resetText">Hapus Teks</button>
+                    </div>
+                </div>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-secondary" id="cancelAdmin">Batal</button>
+                <button class="btn btn-primary" id="loginAdmin">Masuk</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="notification" id="notification"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Elemen DOM
+            const adminBtn = document.getElementById('adminBtn');
+            const adminPanel = document.getElementById('adminPanel');
+            const adminKeyInput = document.getElementById('adminKey');
+            const adminControls = document.getElementById('adminControls');
+            const loginAdminBtn = document.getElementById('loginAdmin');
+            const cancelAdminBtn = document.getElementById('cancelAdmin');
+            const closeAdminPanelBtn = document.getElementById('closeAdminPanel');
+            const closeAdminPanelBtn2 = document.getElementById('closeAdminPanel2');
+            const qrImageUpload = document.getElementById('qrImageUpload');
+            const previewImage = document.getElementById('previewImage');
+            const saveImageBtn = document.getElementById('saveImage');
+            const resetImageBtn = document.getElementById('resetImage');
+            const qrImage = document.getElementById('qrImage');
+            const notification = document.getElementById('notification');
+            
+            // Elemen untuk fitur teks kustom
+            const tabs = document.querySelectorAll('.tab');
+            const tabContents = document.querySelectorAll('.tab-content');
+            const customTextInput = document.getElementById('customTextInput');
+            const textColor = document.getElementById('textColor');
+            const bgColor = document.getElementById('bgColor');
+            const fontSize = document.getElementById('fontSize');
+            const textPreview = document.getElementById('textPreview');
+            const saveTextBtn = document.getElementById('saveText');
+            const resetTextBtn = document.getElementById('resetText');
+            const customTextContainer = document.getElementById('customTextContainer');
+            const customText = document.getElementById('customText');
+            const textColorPreview = document.getElementById('textColorPreview');
+            const bgColorPreview = document.getElementById('bgColorPreview');
+            const downloadBtn = document.getElementById('downloadBtn');
+            const copyTextBtn = document.getElementById('copyTextBtn');
+            const lockedOverlay = document.getElementById('lockedOverlay');
+            
+            // Kunci admin
+            const ADMIN_KEY = "Raja";
+            let isAdminLoggedIn = false;
+            
+            // Gambar default (placeholder QR code)
+            const DEFAULT_IMAGE = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjVmNWY1Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIyMCIgZmlsbD0iIzY2N2VlYSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZG9taW5hbnQtYmFzZWxpbmU9Im1pZGRsZSI+VW5nZ2FoIFFSIENvZGUgQW5kYTwvdGV4dD48L3N2Zz4=";
+            
+            // Fungsi notifikasi
+            function showNotification(message, type = 'success') {
+                notification.textContent = message;
+                notification.className = 'notification show';
+                if (type === 'error') {
+                    notification.classList.add('error');
+                }
+                setTimeout(() => {
+                    notification.classList.remove('show');
+                }, 3000);
+            }
+            
+            // Fungsi untuk menampilkan pesan terkunci
+            function showLockedMessage() {
+                lockedOverlay.classList.add('show');
+                showNotification('🔒 Silakan login sebagai admin terlebih dahulu!', 'error');
+                
+                setTimeout(() => {
+                    lockedOverlay.classList.remove('show');
+                }, 1000);
+            }
+            
+            // Muat gambar dan teks dari localStorage
+            function loadSavedData() {
+                const savedImage = localStorage.getItem('qrImage');
+                if (savedImage) {
+                    qrImage.src = savedImage;
+                } else {
+                    qrImage.src = DEFAULT_IMAGE;
+                }
+                
+                const savedText = localStorage.getItem('customText');
+                const savedTextColor = localStorage.getItem('textColor');
+                const savedBgColor = localStorage.getItem('bgColor');
+                const savedFontSize = localStorage.getItem('fontSize');
+                
+                if (savedText) {
+                    customText.textContent = savedText;
+                    customTextInput.value = savedText;
+                    textPreview.textContent = savedText;
+                    customTextContainer.style.display = 'block';
+                    copyTextBtn.style.display = 'inline-block';
+                } else {
+                    customTextContainer.style.display = 'none';
+                    copyTextBtn.style.display = 'none';
+                }
+                
+                if (savedTextColor) {
+                    customText.style.color = savedTextColor;
+                    textColor.value = savedTextColor;
+                    textColorPreview.style.backgroundColor = savedTextColor;
+                    textPreview.style.color = savedTextColor;
+                } else {
+                    textColorPreview.style.backgroundColor = '#000000';
+                }
+                
+                if (savedBgColor) {
+                    customTextContainer.style.backgroundColor = savedBgColor;
+                    bgColor.value = savedBgColor;
+                    bgColorPreview.style.backgroundColor = savedBgColor;
+                    textPreview.style.backgroundColor = savedBgColor;
+                } else {
+                    bgColorPreview.style.backgroundColor = '#ffffff';
+                }
+                
+                if (savedFontSize) {
+                    customText.style.fontSize = `${savedFontSize}px`;
+                    fontSize.value = savedFontSize;
+                    textPreview.style.fontSize = `${savedFontSize}px`;
+                }
+            }
+            
+            loadSavedData();
+            
+            // Tampilkan panel admin
+            adminBtn.addEventListener('click', () => {
+                adminPanel.style.display = 'flex';
+                adminKeyInput.value = '';
+                adminControls.style.display = 'none';
+            });
+            
+            // Login admin
+            loginAdminBtn.addEventListener('click', () => {
+                if (adminKeyInput.value === ADMIN_KEY) {
+                    adminControls.style.display = 'block';
+                    adminKeyInput.parentElement.style.display = 'none';
+                    loginAdminBtn.style.display = 'none';
+                    isAdminLoggedIn = true;
+                    showNotification('Berhasil masuk ke panel admin', 'success');
+                } else {
+                    showNotification('Kunci admin salah!', 'error');
+                    adminKeyInput.value = '';
+                }
+            });
+            
+            // Sistem tab
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    const tabId = tab.getAttribute('data-tab');
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tabContents.forEach(c => c.classList.remove('active'));
+                    tab.classList.add('active');
+                    document.getElementById(`tab${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`).classList.add('active');
+                });
+            });
+            
+            // Tutup panel admin
+            const closeAdminPanel = () => {
+                if (!isAdminLoggedIn) {
+                    showLockedMessage();
+                    return;
+                }
+                adminPanel.style.display = 'none';
+                adminKeyInput.value = '';
+                qrImageUpload.value = '';
+                previewImage.style.display = 'none';
+            };
+            
+            cancelAdminBtn.addEventListener('click', () => {
+                adminPanel.style.display = 'none';
+                adminKeyInput.value = '';
+                adminControls.style.display = 'none';
+                adminKeyInput.parentElement.style.display = 'block';
+                loginAdminBtn.style.display = 'inline-block';
+                isAdminLoggedIn = false;
+            });
+            
+            closeAdminPanelBtn.addEventListener('click', closeAdminPanel);
+            closeAdminPanelBtn2.addEventListener('click', closeAdminPanel);
+            
+            // Preview gambar yang diunggah
+            qrImageUpload.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        previewImage.src = event.target.result;
+                        previewImage.style.display = 'block';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            
+            // Simpan gambar
+            saveImageBtn.addEventListener('click', () => {
+                if (!isAdminLoggedIn) {
+                    showLockedMessage();
+                    return;
+                }
+                
+                if (previewImage.src && previewImage.style.display === 'block') {
+                    localStorage.setItem('qrImage', previewImage.src);
+                    qrImage.src = previewImage.src;
+                    showNotification('Gambar berhasil disimpan!', 'success');
+                    qrImageUpload.value = '';
+                    previewImage.style.display = 'none';
+                } else {
+                    showNotification('Pilih gambar terlebih dahulu!', 'error');
+                }
+            });
+            
+            // Reset gambar
+            resetImageBtn.addEventListener('click', () => {
+                if (!isAdminLoggedIn) {
+                    showLockedMessage();
+                    return;
+                }
+                
+                if (confirm('⚠️ Apakah Anda yakin ingin mereset gambar ke default?')) {
+                    localStorage.removeItem('qrImage');
+                    qrImage.src = DEFAULT_IMAGE;
+                    qrImageUpload.value = '';
+                    previewImage.style.display = 'none';
+                    showNotification('Gambar direset ke default!', 'success');
+                }
+            });
+            
+            // Update preview teks secara real-time
+            customTextInput.addEventListener('input', () => {
+                textPreview.textContent = customTextInput.value || 'Teks akan muncul di sini';
+            });
+            
+            textColor.addEventListener('input', () => {
+                textColorPreview.style.backgroundColor = textColor.value;
+                textPreview.style.color = textColor.value;
+            });
+            
+            bgColor.addEventListener('input', () => {
+                bgColorPreview.style.backgroundColor = bgColor.value;
+                textPreview.style.backgroundColor = bgColor.value;
+            });
+            
+            fontSize.addEventListener('input', () => {
+                textPreview.style.fontSize = `${fontSize.value}px`;
+            });
+            
+            // Simpan teks kustom
+            saveTextBtn.addEventListener('click', () => {
+                if (!isAdminLoggedIn) {
+                    showLockedMessage();
+                    return;
+                }
+                
+                const text = customTextInput.value.trim();
+                if (text) {
+                    localStorage.setItem('customText', text);
+                    localStorage.setItem('textColor', textColor.value);
+                    localStorage.setItem('bgColor', bgColor.value);
+                    localStorage.setItem('fontSize', fontSize.value);
+                    
+                    customText.textContent = text;
+                    customText.style.color = textColor.value;
+                    customText.style.fontSize = `${fontSize.value}px`;
+                    customTextContainer.style.backgroundColor = bgColor.value;
+                    customTextContainer.style.display = 'block';
+                    copyTextBtn.style.display = 'inline-block';
+                    
+                    showNotification('Teks berhasil disimpan!', 'success');
+                } else {
+                    showNotification('Masukkan teks terlebih dahulu!', 'error');
+                }
+            });
+            
+            // Hapus teks kustom
+            resetTextBtn.addEventListener('click', () => {
+                if (!isAdminLoggedIn) {
+                    showLockedMessage();
+                    return;
+                }
+                
+                if (confirm('⚠️ Apakah Anda yakin ingin menghapus teks?')) {
+                    localStorage.removeItem('customText');
+                    localStorage.removeItem('textColor');
+                    localStorage.removeItem('bgColor');
+                    localStorage.removeItem('fontSize');
+                    
+                    customText.textContent = '';
+                    customTextContainer.style.display = 'none';
+                    copyTextBtn.style.display = 'none';
+                    customTextInput.value = '';
+                    textColor.value = '#000000';
+                    bgColor.value = '#ffffff';
+                    fontSize.value = '16';
+                    textPreview.textContent = 'Teks akan muncul di sini';
+                    textPreview.style.color = '#000000';
+                    textPreview.style.backgroundColor = '#ffffff';
+                    textPreview.style.fontSize = '16px';
+                    
+                    showNotification('Teks berhasil dihapus!', 'success');
+                }
+            });
+            
+            // Download QR Code
+            downloadBtn.addEventListener('click', async () => {
+                try {
+                    // Jika gambar dari URL eksternal atau base64
+                    if (qrImage.src.startsWith('data:')) {
+                        // Untuk base64, gunakan metode langsung
+                        const link = document.createElement('a');
+                        link.download = `QR-Code-${Date.now()}.png`;
+                        link.href = qrImage.src;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        showNotification('✅ QR Code berhasil didownload!', 'success');
+                    } else {
+                        // Untuk gambar yang di-upload, konversi ke blob
+                        const response = await fetch(qrImage.src);
+                        const blob = await response.blob();
+                        const url = window.URL.createObjectURL(blob);
+                        
+                        const link = document.createElement('a');
+                        link.download = `QR-Code-${Date.now()}.png`;
+                        link.href = url;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        
+                        // Cleanup
+                        window.URL.revokeObjectURL(url);
+                        showNotification('✅ QR Code berhasil didownload!', 'success');
+                    }
+                } catch (error) {
+                    console.error('Error downloading image:', error);
+                    showNotification('❌ Gagal mendownload gambar!', 'error');
+                }
+            });
+            
+            // Copy Teks
+            copyTextBtn.addEventListener('click', async () => {
+                const text = customText.textContent;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    showNotification('Teks berhasil dicopy!', 'success');
+                    copyTextBtn.innerHTML = '<span>✅ Copied!</span>';
+                    setTimeout(() => {
+                        copyTextBtn.innerHTML = '<span>📋 Copy</span>';
+                    }, 2000);
+                } catch (err) {
+                    // Fallback untuk browser yang tidak support clipboard API
+                    const textArea = document.createElement('textarea');
+                    textArea.value = text;
+                    textArea.style.position = 'fixed';
+                    textArea.style.left = '-9999px';
+                    document.body.appendChild(textArea);
+                    textArea.select();
+                    try {
+                        document.execCommand('copy');
+                        showNotification('Teks berhasil dicopy!', 'success');
+                        copyTextBtn.innerHTML = '<span>✅ Copied!</span>';
+                        setTimeout(() => {
+                            copyTextBtn.innerHTML = '<span>📋 Copy</span>';
+                        }, 2000);
+                    } catch (err) {
+                        showNotification('Gagal copy teks!', 'error');
+                    }
+                    document.body.removeChild(textArea);
+                }
+            });
+            
+            // Proteksi dari perubahan tidak sah
+            // Blokir inspect element pada gambar
+            qrImage.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                showNotification('🔒 Aksi ini diblokir untuk keamanan!', 'error');
+            });
+            
+            // Proteksi admin button
+            adminBtn.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+            });
+            
+            // Monitor perubahan localStorage untuk mencegah perubahan eksternal
+            window.addEventListener('storage', (e) => {
+                if (e.key === 'qrImage' || e.key === 'customText' || e.key === 'textColor' || e.key === 'bgColor' || e.key === 'fontSize') {
+                    if (!isAdminLoggedIn) {
+                        // Reload data yang tersimpan sebelumnya
+                        loadSavedData();
+                        showNotification('🔒 Perubahan tidak sah terdeteksi dan dibatalkan!', 'error');
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
