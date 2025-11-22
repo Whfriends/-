@@ -3,7 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QR Code Pembayaran</title>
+    <title>QR Code Pembayaran - Real-time</title>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>
     <style>
         * {
             margin: 0;
@@ -398,15 +402,176 @@
             text-align: center;
             border: 2px solid #e2e8f0;
         }
+        
+        .status-indicator {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 12px;
+            color: #4a5568;
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #48bb78;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-dot.offline {
+            background-color: #f56565;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Easter Egg Styles */
+        .easter-egg-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.95);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            animation: easterFadeIn 0.5s ease;
+        }
+
+        .easter-egg-modal.show {
+            display: flex;
+        }
+
+        @keyframes easterFadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .easter-egg-content {
+            text-align: center;
+            color: white;
+            animation: easterSlideIn 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+
+        @keyframes easterSlideIn {
+            from {
+                transform: scale(0.5) rotate(-180deg);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1) rotate(0deg);
+                opacity: 1;
+            }
+        }
+
+        .easter-egg-emoji {
+            font-size: 120px;
+            animation: easterBounce 1s infinite;
+            display: inline-block;
+        }
+
+        @keyframes easterBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+
+        .easter-egg-title {
+            font-size: 48px;
+            font-weight: bold;
+            margin: 20px 0;
+            background: linear-gradient(45deg, #667eea, #764ba2, #f093fb);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: easterGradient 3s ease infinite;
+        }
+
+        @keyframes easterGradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .easter-egg-message {
+            font-size: 24px;
+            margin: 15px 0;
+            opacity: 0;
+            animation: easterFadeInText 0.5s ease forwards 0.5s;
+        }
+
+        @keyframes easterFadeInText {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .easter-egg-close {
+            margin-top: 30px;
+            padding: 15px 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            opacity: 0;
+            animation: easterFadeInText 0.5s ease forwards 1s;
+        }
+
+        .easter-egg-close:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 30px rgba(102, 126, 234, 0.6);
+        }
+
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            background-color: #f0f;
+            position: absolute;
+            animation: confettiFall 3s linear infinite;
+        }
+
+        @keyframes confettiFall {
+            to {
+                transform: translateY(100vh) rotate(360deg);
+                opacity: 0;
+            }
+        }
+
+        .konami-hint {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.3);
+            font-family: monospace;
+            user-select: none;
+            pointer-events: none;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <button class="admin-btn" id="adminBtn">⚙️</button>
+        <div class="status-indicator">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">Online</span>
+        </div>
         <div class="locked-overlay" id="lockedOverlay">
             <div class="lock-icon">🔒</div>
         </div>
-        <img id="qrImage" class="qr-image" src="" alt="QR Code Pembayaran">
+        <img id="qrImage" class="qr-image" src="https://via.placeholder.com/300x300.png?text=QR+Code" alt="QR Code Pembayaran">
         <div class="action-buttons">
             <button class="action-btn" id="downloadBtn" title="Download QR Code">
                 <span>💾 Download</span>
@@ -420,6 +585,20 @@
         </div>
     </div>
     
+    <!-- Easter Egg Modal -->
+    <div class="easter-egg-modal" id="easterEggModal">
+        <div class="easter-egg-content">
+            <div class="easter-egg-emoji">🎉</div>
+            <h1 class="easter-egg-title">SELAMAT!</h1>
+            <p class="easter-egg-message">Kamu menemukan Easter Egg rahasia!</p>
+            <p class="easter-egg-message" style="animation-delay: 0.7s;">Konami Code Master Detected 🎮</p>
+            <p class="easter-egg-message" style="animation-delay: 0.9s; font-size: 18px;">↑↑↓↓←→←→BA</p>
+            <button class="easter-egg-close" id="closeEasterEgg">Tutup</button>
+        </div>
+    </div>
+
+    <div class="konami-hint">↑↑↓↓←→←→BA</div>
+    
     <div class="admin-panel" id="adminPanel">
         <div class="admin-content">
             <h2>Panel Admin</h2>
@@ -431,6 +610,7 @@
                 <div class="tab-container">
                     <div class="tab active" data-tab="image">Ubah Gambar</div>
                     <div class="tab" data-tab="text">Teks Kustom</div>
+                    <div class="tab" data-tab="firebase">Konfigurasi</div>
                 </div>
                 
                 <div id="tabImage" class="tab-content active">
@@ -469,423 +649,4 @@
                         <label for="bgColor">Warna Latar Belakang</label>
                         <div style="display: flex; align-items: center;">
                             <input type="color" id="bgColor" value="#ffffff">
-                            <div id="bgColorPreview" class="color-preview"></div>
-                        </div>
-                    </div>
-                    <div class="input-group">
-                        <label for="fontSize">Ukuran Font (px)</label>
-                        <input type="number" id="fontSize" min="12" max="36" value="16">
-                    </div>
-                    <div class="input-group">
-                        <label>Pratinjau Teks</label>
-                        <div id="textPreview" class="text-preview">
-                            Teks akan muncul di sini
-                        </div>
-                    </div>
-                    <div class="btn-group">
-                        <button class="btn btn-secondary" id="closeAdminPanel2">Tutup</button>
-                        <button class="btn btn-primary" id="saveText">Simpan Teks</button>
-                    </div>
-                    <div style="margin-top: 20px; text-align: center;">
-                        <button class="btn btn-danger" id="resetText">Hapus Teks</button>
-                    </div>
-                </div>
-            </div>
-            <div class="btn-group">
-                <button class="btn btn-secondary" id="cancelAdmin">Batal</button>
-                <button class="btn btn-primary" id="loginAdmin">Masuk</button>
-            </div>
-        </div>
-    </div>
-    
-    <div class="notification" id="notification"></div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // Elemen DOM
-            const adminBtn = document.getElementById('adminBtn');
-            const adminPanel = document.getElementById('adminPanel');
-            const adminKeyInput = document.getElementById('adminKey');
-            const adminControls = document.getElementById('adminControls');
-            const loginAdminBtn = document.getElementById('loginAdmin');
-            const cancelAdminBtn = document.getElementById('cancelAdmin');
-            const closeAdminPanelBtn = document.getElementById('closeAdminPanel');
-            const closeAdminPanelBtn2 = document.getElementById('closeAdminPanel2');
-            const qrImageUpload = document.getElementById('qrImageUpload');
-            const previewImage = document.getElementById('previewImage');
-            const saveImageBtn = document.getElementById('saveImage');
-            const resetImageBtn = document.getElementById('resetImage');
-            const qrImage = document.getElementById('qrImage');
-            const notification = document.getElementById('notification');
-            
-            // Elemen untuk fitur teks kustom
-            const tabs = document.querySelectorAll('.tab');
-            const tabContents = document.querySelectorAll('.tab-content');
-            const customTextInput = document.getElementById('customTextInput');
-            const textColor = document.getElementById('textColor');
-            const bgColor = document.getElementById('bgColor');
-            const fontSize = document.getElementById('fontSize');
-            const textPreview = document.getElementById('textPreview');
-            const saveTextBtn = document.getElementById('saveText');
-            const resetTextBtn = document.getElementById('resetText');
-            const customTextContainer = document.getElementById('customTextContainer');
-            const customText = document.getElementById('customText');
-            const textColorPreview = document.getElementById('textColorPreview');
-            const bgColorPreview = document.getElementById('bgColorPreview');
-            const downloadBtn = document.getElementById('downloadBtn');
-            const copyTextBtn = document.getElementById('copyTextBtn');
-            const lockedOverlay = document.getElementById('lockedOverlay');
-            
-            // Kunci admin
-            const ADMIN_KEY = "Raja";
-            let isAdminLoggedIn = false;
-            
-            // Gambar default (placeholder QR code)
-            const DEFAULT_IMAGE = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjVmNWY1Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIyMCIgZmlsbD0iIzY2N2VlYSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZG9taW5hbnQtYmFzZWxpbmU9Im1pZGRsZSI+VW5nZ2FoIFFSIENvZGUgQW5kYTwvdGV4dD48L3N2Zz4=";
-            
-            // Fungsi notifikasi
-            function showNotification(message, type = 'success') {
-                notification.textContent = message;
-                notification.className = 'notification show';
-                if (type === 'error') {
-                    notification.classList.add('error');
-                }
-                setTimeout(() => {
-                    notification.classList.remove('show');
-                }, 3000);
-            }
-            
-            // Fungsi untuk menampilkan pesan terkunci
-            function showLockedMessage() {
-                lockedOverlay.classList.add('show');
-                showNotification('🔒 Silakan login sebagai admin terlebih dahulu!', 'error');
-                
-                setTimeout(() => {
-                    lockedOverlay.classList.remove('show');
-                }, 1000);
-            }
-            
-            // Muat gambar dan teks dari localStorage
-            function loadSavedData() {
-                const savedImage = localStorage.getItem('qrImage');
-                if (savedImage) {
-                    qrImage.src = savedImage;
-                } else {
-                    qrImage.src = DEFAULT_IMAGE;
-                }
-                
-                const savedText = localStorage.getItem('customText');
-                const savedTextColor = localStorage.getItem('textColor');
-                const savedBgColor = localStorage.getItem('bgColor');
-                const savedFontSize = localStorage.getItem('fontSize');
-                
-                if (savedText) {
-                    customText.textContent = savedText;
-                    customTextInput.value = savedText;
-                    textPreview.textContent = savedText;
-                    customTextContainer.style.display = 'block';
-                    copyTextBtn.style.display = 'inline-block';
-                } else {
-                    customTextContainer.style.display = 'none';
-                    copyTextBtn.style.display = 'none';
-                }
-                
-                if (savedTextColor) {
-                    customText.style.color = savedTextColor;
-                    textColor.value = savedTextColor;
-                    textColorPreview.style.backgroundColor = savedTextColor;
-                    textPreview.style.color = savedTextColor;
-                } else {
-                    textColorPreview.style.backgroundColor = '#000000';
-                }
-                
-                if (savedBgColor) {
-                    customTextContainer.style.backgroundColor = savedBgColor;
-                    bgColor.value = savedBgColor;
-                    bgColorPreview.style.backgroundColor = savedBgColor;
-                    textPreview.style.backgroundColor = savedBgColor;
-                } else {
-                    bgColorPreview.style.backgroundColor = '#ffffff';
-                }
-                
-                if (savedFontSize) {
-                    customText.style.fontSize = `${savedFontSize}px`;
-                    fontSize.value = savedFontSize;
-                    textPreview.style.fontSize = `${savedFontSize}px`;
-                }
-            }
-            
-            loadSavedData();
-            
-            // Tampilkan panel admin
-            adminBtn.addEventListener('click', () => {
-                adminPanel.style.display = 'flex';
-                adminKeyInput.value = '';
-                adminControls.style.display = 'none';
-            });
-            
-            // Login admin
-            loginAdminBtn.addEventListener('click', () => {
-                if (adminKeyInput.value === ADMIN_KEY) {
-                    adminControls.style.display = 'block';
-                    adminKeyInput.parentElement.style.display = 'none';
-                    loginAdminBtn.style.display = 'none';
-                    isAdminLoggedIn = true;
-                    showNotification('Berhasil masuk ke panel admin', 'success');
-                } else {
-                    showNotification('Kunci admin salah!', 'error');
-                    adminKeyInput.value = '';
-                }
-            });
-            
-            // Sistem tab
-            tabs.forEach(tab => {
-                tab.addEventListener('click', () => {
-                    const tabId = tab.getAttribute('data-tab');
-                    tabs.forEach(t => t.classList.remove('active'));
-                    tabContents.forEach(c => c.classList.remove('active'));
-                    tab.classList.add('active');
-                    document.getElementById(`tab${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`).classList.add('active');
-                });
-            });
-            
-            // Tutup panel admin
-            const closeAdminPanel = () => {
-                if (!isAdminLoggedIn) {
-                    showLockedMessage();
-                    return;
-                }
-                adminPanel.style.display = 'none';
-                adminKeyInput.value = '';
-                qrImageUpload.value = '';
-                previewImage.style.display = 'none';
-            };
-            
-            cancelAdminBtn.addEventListener('click', () => {
-                adminPanel.style.display = 'none';
-                adminKeyInput.value = '';
-                adminControls.style.display = 'none';
-                adminKeyInput.parentElement.style.display = 'block';
-                loginAdminBtn.style.display = 'inline-block';
-                isAdminLoggedIn = false;
-            });
-            
-            closeAdminPanelBtn.addEventListener('click', closeAdminPanel);
-            closeAdminPanelBtn2.addEventListener('click', closeAdminPanel);
-            
-            // Preview gambar yang diunggah
-            qrImageUpload.addEventListener('change', (e) => {
-                const file = e.target.files[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onload = (event) => {
-                        previewImage.src = event.target.result;
-                        previewImage.style.display = 'block';
-                    };
-                    reader.readAsDataURL(file);
-                }
-            });
-            
-            // Simpan gambar
-            saveImageBtn.addEventListener('click', () => {
-                if (!isAdminLoggedIn) {
-                    showLockedMessage();
-                    return;
-                }
-                
-                if (previewImage.src && previewImage.style.display === 'block') {
-                    localStorage.setItem('qrImage', previewImage.src);
-                    qrImage.src = previewImage.src;
-                    showNotification('Gambar berhasil disimpan!', 'success');
-                    qrImageUpload.value = '';
-                    previewImage.style.display = 'none';
-                } else {
-                    showNotification('Pilih gambar terlebih dahulu!', 'error');
-                }
-            });
-            
-            // Reset gambar
-            resetImageBtn.addEventListener('click', () => {
-                if (!isAdminLoggedIn) {
-                    showLockedMessage();
-                    return;
-                }
-                
-                if (confirm('⚠️ Apakah Anda yakin ingin mereset gambar ke default?')) {
-                    localStorage.removeItem('qrImage');
-                    qrImage.src = DEFAULT_IMAGE;
-                    qrImageUpload.value = '';
-                    previewImage.style.display = 'none';
-                    showNotification('Gambar direset ke default!', 'success');
-                }
-            });
-            
-            // Update preview teks secara real-time
-            customTextInput.addEventListener('input', () => {
-                textPreview.textContent = customTextInput.value || 'Teks akan muncul di sini';
-            });
-            
-            textColor.addEventListener('input', () => {
-                textColorPreview.style.backgroundColor = textColor.value;
-                textPreview.style.color = textColor.value;
-            });
-            
-            bgColor.addEventListener('input', () => {
-                bgColorPreview.style.backgroundColor = bgColor.value;
-                textPreview.style.backgroundColor = bgColor.value;
-            });
-            
-            fontSize.addEventListener('input', () => {
-                textPreview.style.fontSize = `${fontSize.value}px`;
-            });
-            
-            // Simpan teks kustom
-            saveTextBtn.addEventListener('click', () => {
-                if (!isAdminLoggedIn) {
-                    showLockedMessage();
-                    return;
-                }
-                
-                const text = customTextInput.value.trim();
-                if (text) {
-                    localStorage.setItem('customText', text);
-                    localStorage.setItem('textColor', textColor.value);
-                    localStorage.setItem('bgColor', bgColor.value);
-                    localStorage.setItem('fontSize', fontSize.value);
-                    
-                    customText.textContent = text;
-                    customText.style.color = textColor.value;
-                    customText.style.fontSize = `${fontSize.value}px`;
-                    customTextContainer.style.backgroundColor = bgColor.value;
-                    customTextContainer.style.display = 'block';
-                    copyTextBtn.style.display = 'inline-block';
-                    
-                    showNotification('Teks berhasil disimpan!', 'success');
-                } else {
-                    showNotification('Masukkan teks terlebih dahulu!', 'error');
-                }
-            });
-            
-            // Hapus teks kustom
-            resetTextBtn.addEventListener('click', () => {
-                if (!isAdminLoggedIn) {
-                    showLockedMessage();
-                    return;
-                }
-                
-                if (confirm('⚠️ Apakah Anda yakin ingin menghapus teks?')) {
-                    localStorage.removeItem('customText');
-                    localStorage.removeItem('textColor');
-                    localStorage.removeItem('bgColor');
-                    localStorage.removeItem('fontSize');
-                    
-                    customText.textContent = '';
-                    customTextContainer.style.display = 'none';
-                    copyTextBtn.style.display = 'none';
-                    customTextInput.value = '';
-                    textColor.value = '#000000';
-                    bgColor.value = '#ffffff';
-                    fontSize.value = '16';
-                    textPreview.textContent = 'Teks akan muncul di sini';
-                    textPreview.style.color = '#000000';
-                    textPreview.style.backgroundColor = '#ffffff';
-                    textPreview.style.fontSize = '16px';
-                    
-                    showNotification('Teks berhasil dihapus!', 'success');
-                }
-            });
-            
-            // Download QR Code
-            downloadBtn.addEventListener('click', async () => {
-                try {
-                    // Jika gambar dari URL eksternal atau base64
-                    if (qrImage.src.startsWith('data:')) {
-                        // Untuk base64, gunakan metode langsung
-                        const link = document.createElement('a');
-                        link.download = `QR-Code-${Date.now()}.png`;
-                        link.href = qrImage.src;
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        showNotification('✅ QR Code berhasil didownload!', 'success');
-                    } else {
-                        // Untuk gambar yang di-upload, konversi ke blob
-                        const response = await fetch(qrImage.src);
-                        const blob = await response.blob();
-                        const url = window.URL.createObjectURL(blob);
-                        
-                        const link = document.createElement('a');
-                        link.download = `QR-Code-${Date.now()}.png`;
-                        link.href = url;
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        
-                        // Cleanup
-                        window.URL.revokeObjectURL(url);
-                        showNotification('✅ QR Code berhasil didownload!', 'success');
-                    }
-                } catch (error) {
-                    console.error('Error downloading image:', error);
-                    showNotification('❌ Gagal mendownload gambar!', 'error');
-                }
-            });
-            
-            // Copy Teks
-            copyTextBtn.addEventListener('click', async () => {
-                const text = customText.textContent;
-                try {
-                    await navigator.clipboard.writeText(text);
-                    showNotification('Teks berhasil dicopy!', 'success');
-                    copyTextBtn.innerHTML = '<span>✅ Copied!</span>';
-                    setTimeout(() => {
-                        copyTextBtn.innerHTML = '<span>📋 Copy</span>';
-                    }, 2000);
-                } catch (err) {
-                    // Fallback untuk browser yang tidak support clipboard API
-                    const textArea = document.createElement('textarea');
-                    textArea.value = text;
-                    textArea.style.position = 'fixed';
-                    textArea.style.left = '-9999px';
-                    document.body.appendChild(textArea);
-                    textArea.select();
-                    try {
-                        document.execCommand('copy');
-                        showNotification('Teks berhasil dicopy!', 'success');
-                        copyTextBtn.innerHTML = '<span>✅ Copied!</span>';
-                        setTimeout(() => {
-                            copyTextBtn.innerHTML = '<span>📋 Copy</span>';
-                        }, 2000);
-                    } catch (err) {
-                        showNotification('Gagal copy teks!', 'error');
-                    }
-                    document.body.removeChild(textArea);
-                }
-            });
-            
-            // Proteksi dari perubahan tidak sah
-            // Blokir inspect element pada gambar
-            qrImage.addEventListener('contextmenu', (e) => {
-                e.preventDefault();
-                showNotification('🔒 Aksi ini diblokir untuk keamanan!', 'error');
-            });
-            
-            // Proteksi admin button
-            adminBtn.addEventListener('contextmenu', (e) => {
-                e.preventDefault();
-            });
-            
-            // Monitor perubahan localStorage untuk mencegah perubahan eksternal
-            window.addEventListener('storage', (e) => {
-                if (e.key === 'qrImage' || e.key === 'customText' || e.key === 'textColor' || e.key === 'bgColor' || e.key === 'fontSize') {
-                    if (!isAdminLoggedIn) {
-                        // Reload data yang tersimpan sebelumnya
-                        loadSavedData();
-                        showNotification('🔒 Perubahan tidak sah terdeteksi dan dibatalkan!', 'error');
-                    }
-                }
-            });
-        });
-    </script>
-</body>
-</html>
+                            <div id="bgColorPreview" class=
